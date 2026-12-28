@@ -7,6 +7,10 @@ using NvidiaGsyncTweaks.UI;
 if (args.Length > 0 && args[0] == ElevatedRequest.Switch)
     return ElevatedWorker.Run(args);
 
+// Background mode: gives the desktop its full refresh rate back when the VRR maximum refresh cap outlives a game. No window either.
+if (args.Length > 0 && args[0] == CapReleaseWatcher.Switch)
+    return CapReleaseWatcher.Run();
+
 ReactorApp.Run<MainView>(new WindowSpec
 {
     Title = "NVIDIA G-SYNC Tweaks",

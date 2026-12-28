@@ -8,6 +8,9 @@ namespace NvidiaGsyncTweaks.Model;
 /// </summary>
 internal static class Catalog
 {
+    /// <summary>VRR maximum refresh cap in mHz (0 / absent = no cap).</summary>
+    public const string MaxRefreshCap = "vrrMaxRRx1k";
+
     public static readonly IReadOnlyList<TweakPage> Pages = BuildPages();
 
     /// <summary>Settings shown on the LFC page itself (below the main choice) - they feed or reuse the LFC multiplier logic.</summary>
@@ -108,9 +111,9 @@ internal static class Catalog
             new TweakGroup("Refresh limits and timing",
                 "Values the driver uses when it programs the monitor's timing. Wrong values can make a monitor lose its signal - restart the driver and revert if the screen stays black.",
             [
-                Num("vrrMaxRRx1k", "VRR maximum refresh cap", "Cap the highest refresh rate used in VRR: the driver pads the vertical blanking so that the panel never runs faster. 0 = no cap.",
+                Num(MaxRefreshCap, "VRR maximum refresh cap", "Cap the highest refresh rate used in VRR: the driver pads the vertical blanking so that the panel never runs faster. 0 = no cap.",
                     0, 0, 1_000_000, "Hz", TweakRisk.Caution, 1000, scale: 1000,
-                    note: "Too low a value shrinks the VRR window and can break LFC."),
+                    note: "Too low a value shrinks the VRR window and can break LFC. If the desktop stays at the cap after a game, turn on 'Release the cap when a game closes' below."),
                 Num("vrrVblankExtension", "Vertical blank extension", "Extra blanking lines for the slowest VRR frame. Only used when the monitor does not report its minimum refresh rate.",
                     0x3FFF, 0, 65535, "lines", TweakRisk.Caution, 256),
                 Pick("GsyncTimingOptimizationPolicy", "G-SYNC timing optimisation", "At modeset the driver can pick a pre-optimised timing from its monitor table.",

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using NvidiaGsyncTweaks.Model;
 
 namespace NvidiaGsyncTweaks.Native;
 
@@ -38,6 +39,10 @@ internal static unsafe class NvApi
     private const uint ID_EnumNvidiaDisplayHandle = 0x9ABDD40D;
     private const uint ID_GetPhysicalGPUsFromDisplay = 0x34EF9506;
     private const uint ID_GetDisplayDriverRegistryPath = 0x0E24CEEE;
+
+    // public ids from NVIDIA's nvapi_interface.h
+    private const uint ID_DISP_GetGDIPrimaryDisplayId = 0x1E9D8A31;
+    private const uint ID_Disp_GetVRRInfo = 0xDF8FDA57;
 
     private const int NVAPI_MAX_PHYSICAL_GPUS = 64;
     private const int NVAPI_SHORT_STRING_MAX = 64;
@@ -173,6 +178,26 @@ internal static unsafe class NvApi
             result.Add((gpu, path));
         }
         return result;
+    }
+
+    /// <summary>NvAPI_Disp_GetVRRInfo for the primary display. <see cref="VrrFlags.Unknown"/> when NVAPI cannot tell.</summary>
+    public static VrrFlags GetPrimaryVrrFlags()
+    {
+        if (!Initialize()) return VrrFlags.Unknown;
+        var primary = (delegate* unmanaged[Cdecl]<uint*, int>)Query(ID_DISP_GetGDIPrimaryDisplayId);
+        var vrr = (delegate* unmanaged[Cdecl]<uint, uint*, int>)Query(ID_Disp_GetVRRInfo);
+        if (primary == null || vrr == null) return VrrFlags.Unknown;
+
+        uint id = 0;
+        uint* info = stackalloc uint[6];     // NV_GET_VRR_INFO_V1: version, flag bits, reserved[4]
+        for (int i = 0; i < 6; i++) info[i] = 0;
+        info[0] = 6 * sizeof(uint) | (1u << 16);
+        if (primary(&id) != 0 || vrr(id, info) != 0)
+        {
+            Shutdown();                      // e.g. the driver was restarted: start over with the next call
+            return VrrFlags.Unknown;
+        }
+        return (VrrFlags)info[1] & VrrFlags.All;
     }
 
     /// <summary>Driver version as NVIDIA marketing number, e.g. 62112 for 621.12, plus branch string (e.g. "r620_xx").</summary>

@@ -19,7 +19,7 @@ If the AOT link step cannot find `vswhere.exe`, add `C:\Program Files (x86)\Micr
 
 ## Tests
 
-LFC model against the published numbers, tweak catalog consistency, backup / restore cycle on a scratch HKCU key, validation of the elevated worker (Windows only):
+LFC model against the published numbers, tweak catalog consistency, cap release logic, backup / restore cycle on a scratch HKCU key, validation of the elevated worker (Windows only):
 
 ```powershell
 dotnet test tests/NvidiaGsyncTweaks.Tests
@@ -41,6 +41,19 @@ dotnet test tests/NvidiaGsyncTweaks.Tests
 The UI always runs as a standard user. The only administrator-only step - writing the registry values and restarting the display adapter - is done by the same exe,
 started elevated through UAC in a headless worker mode (`--elevated-apply ...`, see `Services/ElevatedRequest.cs`). The worker accepts only allow-listed value names
 below one NVIDIA display-adapter driver key, re-checks the key against the present adapters and reports through its exit code only (no files, no pipes).
+
+## Cap release (background mode)
+
+`vrrMaxRRx1k` is read when the driver starts and cannot be lifted at run time, but the driver can keep the padded timing on the desktop after a VRR game has closed.
+`Model/CapRelease.cs` (logic, unit-tested) + `Native/PrimaryScreen.cs` (full-screen detection, real refresh rate through `D3DKMTWaitForVerticalBlankEvent`) notice this and
+switch to another refresh rate and back, with a longer pause on every retry. (Setting the same mode again with `CDS_RESET` was tried and does not help.) `Services/CapReleaseWatcher.cs` runs it headless (`--release-cap-watcher`, HKCU `Run` key,
+standard user, log in `%LOCALAPPDATA%\NvidiaGsyncTweaks\cap-release.log`). Primary display only.
+It acts only right after a game window has closed: a running game at the cap looks the same as a stuck desktop. Game windows are full-screen windows and - for G-SYNC in windowed mode -
+the window in front when `NvAPI_Disp_GetVRRInfo` reports VRR switching on. While `bIsVRRRequested` is set for a window in front, nothing is released; the driver (tested by a user on an RTX 5070)
+clears it when a game loses focus or closes, even while the display is held at the cap. Flag changes are logged.
+The driver is not asked while a full-screen app is open or nothing is in front, and only every 5 seconds while the same window stays in front.
+Launchers such as Playnite turn HDR off after a game (up to about 3 s after its process ended). While HDR is on, the release waits up to 10 s for that and then for the display to settle,
+so that the two display changes do not overlap.
 
 ## Releases (GitHub Actions)
 

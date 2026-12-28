@@ -10,5 +10,6 @@ internal static class TweakPageView
     public static Element Build(Ctx c, TweakPage page) =>
         VStack(16,
             Ui.PageHeader(page.Title, page.Subtitle),
-            VStack(16, page.Groups.Select(g => TweakRows.Group(c, g).WithKey(g.Title)).ToArray()));
+            VStack(16, page.Groups.Select(g => TweakRows.Group(c, g).WithKey(g.Title)).ToArray()),
+            page.Tag == "vrr" ? CapReleaseCard.Build(c) : null);
 }

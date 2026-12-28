@@ -16,6 +16,13 @@ internal sealed class Ctx
     public Action<double> SetMaxHz { get; init; } = _ => { };
     public Action<double> SetVrrMinHz { get; init; } = _ => { };
 
+    /// <summary>Is the background cap release turned on? Not a driver value: applies at once, without a driver restart.</summary>
+    public bool ReleaseCap { get; init; }
+    public Action<bool> SetReleaseCap { get; init; } = _ => { };
+    public Action ReleaseCapNow { get; init; } = () => { };
+    /// <summary>Outcome of "Release now", shown next to the button (null = not used yet).</summary>
+    public (bool Ok, string Message)? ReleaseResult { get; init; }
+
     /// <summary>Sets a pending value (null = remove the registry value = driver default).</summary>
     public Action<string, uint?> Edit { get; init; } = (_, _) => { };
 

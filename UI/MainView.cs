@@ -38,6 +38,8 @@ internal sealed class MainView : Component
         var (maxHz, setMaxHz) = UseState(240.0);
         var (vrrMin, setVrrMin) = UseState(48.0);
         var (loaded, setLoaded) = UseState(false);
+        var (releaseCap, setReleaseCap) = UseState(false);
+        var (releaseResult, setReleaseResult) = UseState<(bool Ok, string Message)?>(null);
 
         ResolvedGpu? gpu = gpuIdx < gpus.Count ? gpus[gpuIdx] : null;
 
@@ -66,6 +68,12 @@ internal sealed class MainView : Component
                 setMaxHz(m.MaxHz);
                 if (m.MaxHz >= 200) setVrrMin(48);
             }
+            try
+            {
+                CapReleaseWatcher.EnsureRunning();
+                setReleaseCap(CapReleaseWatcher.IsEnabled);
+            }
+            catch (Exception ex) { setBanner(new Banner(BannerKind.Warning, "The background cap release could not be started", ex.Message)); }
         }, 0);
 
         // ---------------------------------------------------------------------------------------- editing
@@ -75,6 +83,26 @@ internal sealed class MainView : Component
             current.TryGetValue(name, out var stored);
             if (value == stored) next.Remove(name); else next[name] = value;
             setEdits(next);
+        }
+
+        // ---------------------------------------------------------------------------------------- cap release (no admin rights needed)
+        void ToggleReleaseCap(bool on)
+        {
+            try { CapReleaseWatcher.SetEnabled(on); }
+            catch (Exception ex) { setBanner(new Banner(BannerKind.Error, "Could not change the background cap release", ex.Message)); }
+            setReleaseCap(CapReleaseWatcher.IsEnabled);
+        }
+
+        async Task ReleaseCapNowAsync()
+        {
+            setReleaseResult(null);
+            setBusy(true);
+            setBusyText("Measuring the refresh rate - the screen can go black for a moment");
+            (bool Ok, string Message) result;
+            try { result = await Task.Run(CapReleaseWatcher.ReleaseNow); }
+            catch (Exception ex) { result = (false, ex.Message); }
+            setBusy(false);
+            setReleaseResult(result);
         }
 
         // ---------------------------------------------------------------------------------------- the elevated action
@@ -168,6 +196,10 @@ internal sealed class MainView : Component
             SetMaxHz = setMaxHz,
             SetVrrMinHz = setVrrMin,
             Edit = Edit,
+            ReleaseCap = releaseCap,
+            SetReleaseCap = ToggleReleaseCap,
+            ReleaseCapNow = () => _ = ReleaseCapNowAsync(),
+            ReleaseResult = releaseResult,
         };
 
         // ---------------------------------------------------------------------------------------- page

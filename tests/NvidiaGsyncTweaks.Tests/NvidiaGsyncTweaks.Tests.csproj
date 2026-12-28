@@ -15,6 +15,7 @@
     <Compile Include="..\..\Model\LfcModel.cs" Link="Linked\LfcModel.cs" />
     <Compile Include="..\..\Model\Tweaks.cs" Link="Linked\Tweaks.cs" />
     <Compile Include="..\..\Model\Catalog.cs" Link="Linked\Catalog.cs" />
+    <Compile Include="..\..\Model\CapRelease.cs" Link="Linked\CapRelease.cs" />
     <Compile Include="..\..\Services\RegistryStore.cs" Link="Linked\RegistryStore.cs" />
     <Compile Include="..\..\Services\ElevatedRequest.cs" Link="Linked\ElevatedRequest.cs" />
     <Compile Include="..\..\Services\AppInfo.cs" Link="Linked\AppInfo.cs" />
