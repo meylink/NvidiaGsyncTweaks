@@ -1,9 +1,8 @@
 using System.Runtime.InteropServices;
-using NvidiaGsyncTweaks.Model;
 
 namespace NvidiaGsyncTweaks.Native;
 
-/// <summary>Reads the refresh rates of the primary display (used to pre-fill the LFC preview) and re-programs its mode.</summary>
+/// <summary>Reads the refresh rates of the primary display (used to pre-fill the LFC preview), its current mode and HDR state.</summary>
 internal static unsafe partial class DisplayModes
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -26,13 +25,6 @@ internal static unsafe partial class DisplayModes
     [LibraryImport("user32.dll", EntryPoint = "EnumDisplaySettingsW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool EnumDisplaySettings(char* deviceName, uint modeNum, DEVMODEW* devMode);
-
-    private const uint CDS_TEST = 0x2;
-    private const uint CDS_FULLSCREEN = 0x4;       // temporary: never saved, Windows undoes it when this process ends
-    private const uint DM_BITSPERPEL = 0x40000, DM_PELSWIDTH = 0x80000, DM_PELSHEIGHT = 0x100000, DM_DISPLAYFREQUENCY = 0x400000;
-
-    [LibraryImport("user32.dll", EntryPoint = "ChangeDisplaySettingsExW")]
-    private static partial int ChangeDisplaySettingsEx(char* deviceName, DEVMODEW* devMode, nint hwnd, uint flags, void* param);
 
     // Display configuration API, structures as uint arrays: DISPLAYCONFIG_PATH_INFO = 18, DISPLAYCONFIG_MODE_INFO = 16,
     // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO = 8 (type, size, adapter LUID, target id, flags, encoding, bits per channel)
@@ -87,48 +79,6 @@ internal static unsafe partial class DisplayModes
     /// <summary>Refresh rate and size of the current mode of the primary display.</summary>
     public static (int Hz, int Width, int Height)? Current() =>
         TryCurrent(out var m) ? ((int)m.dmDisplayFrequency, (int)m.dmPelsWidth, (int)m.dmPelsHeight) : null;
-
-    /// <summary>
-    /// Makes the driver program the primary display's timing again: switches to another refresh rate, waits, and goes back to the mode it
-    /// started with. Setting the same mode again (CDS_RESET) is not enough to make the driver drop a padded vtotal.
-    /// </summary>
-    public static bool Reprogram(int pauseMs)
-    {
-        if (!TryCurrent(out var original)) return false;
-        original.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
-        int hz = (int)original.dmDisplayFrequency;
-
-        var rates = new HashSet<uint>();
-        for (uint i = 0; i < 4096; i++)
-        {
-            DEVMODEW m = default;
-            m.dmSize = (ushort)sizeof(DEVMODEW);
-            if (!EnumDisplaySettings(null, i, &m)) break;
-            if (m.dmPelsWidth == original.dmPelsWidth && m.dmPelsHeight == original.dmPelsHeight && m.dmBitsPerPel == original.dmBitsPerPel)
-                rates.Add(m.dmDisplayFrequency);
-        }
-        var other = original;
-        other.dmDisplayFrequency = CapRelease.OtherRate(original.dmDisplayFrequency, rates);
-        if (other.dmDisplayFrequency == 0 || ChangeDisplaySettingsEx(null, &other, 0, CDS_TEST, null) != 0) return false;
-
-        bool switched = false;
-        try
-        {
-            switched = ChangeDisplaySettingsEx(null, &other, 0, CDS_FULLSCREEN, null) == 0;
-            if (switched) Thread.Sleep(pauseMs);
-        }
-        finally
-        {
-            ChangeDisplaySettingsEx(null, null, 0, 0, null);   // back to the mode saved in Windows
-            for (int i = 0; i < 3 && Current()?.Hz != hz; i++)
-            {
-                Thread.Sleep(700);
-                if (Current()?.Hz != hz) ChangeDisplaySettingsEx(null, &original, 0, 0, null);
-            }
-        }
-        Thread.Sleep(500);
-        return switched && Current()?.Hz == hz;
-    }
 
     /// <summary>Current and highest refresh rate (at the current resolution) of the primary display.</summary>
     public static (int CurrentHz, int MaxHz)? Primary()

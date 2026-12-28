@@ -43,6 +43,8 @@ internal static unsafe class NvApi
     // public ids from NVIDIA's nvapi_interface.h
     private const uint ID_DISP_GetGDIPrimaryDisplayId = 0x1E9D8A31;
     private const uint ID_Disp_GetVRRInfo = 0xDF8FDA57;
+    private const uint ID_DISP_GetVirtualRefreshRateData = 0x8C00429A;
+    private const uint ID_DISP_SetVirtualRefreshRateData = 0x5ABBE6A3;
 
     private const int NVAPI_MAX_PHYSICAL_GPUS = 64;
     private const int NVAPI_SHORT_STRING_MAX = 64;
@@ -198,6 +200,48 @@ internal static unsafe class NvApi
             return VrrFlags.Unknown;
         }
         return (VrrFlags)info[1] & VrrFlags.All;
+    }
+
+    private static uint PrimaryDisplayId()
+    {
+        if (!Initialize()) return 0;
+        var primary = (delegate* unmanaged[Cdecl]<uint*, int>)Query(ID_DISP_GetGDIPrimaryDisplayId);
+        uint id = 0;
+        return primary != null && primary(&id) == 0 ? id : 0;
+    }
+
+    // NV_GET_ / NV_SET_VIRTUAL_REFRESH_RATE_DATA, version 2 (40 bytes, 8-byte aligned):
+    // version, frameIntervalUs (deprecated), rrx1k, bIsGamingVrr, frameIntervalNs (64 bit), reserved[4]
+    private const uint VirtualRefreshVersion = 40 | (2u << 16);
+
+    /// <summary>NvAPI_DISP_GetVirtualRefreshRateData for the primary display, in mHz: 0 = none is set, null = the driver does not tell.</summary>
+    public static uint? GetPrimaryVirtualRefresh()
+    {
+        uint id = PrimaryDisplayId();
+        var get = id == 0 ? null : (delegate* unmanaged[Cdecl]<uint, uint*, int>)Query(ID_DISP_GetVirtualRefreshRateData);
+        if (get == null) return null;
+        ulong* data = stackalloc ulong[5];
+        for (int i = 0; i < 5; i++) data[i] = 0;
+        uint* d = (uint*)data;
+        d[0] = VirtualRefreshVersion;
+        return get(id, d) == 0 ? d[2] : null;
+    }
+
+    /// <summary>NvAPI_DISP_SetVirtualRefreshRateData for the primary display (0 = none). Returns null when it worked, otherwise the error.</summary>
+    public static string? SetPrimaryVirtualRefresh(uint milliHz)
+    {
+        uint id = PrimaryDisplayId();
+        if (id == 0) return LastError ?? "the primary display is not on an NVIDIA GPU";
+        var set = (delegate* unmanaged[Cdecl]<uint, uint*, int>)Query(ID_DISP_SetVirtualRefreshRateData);
+        if (set == null) return "not available in this driver";
+        ulong* data = stackalloc ulong[5];
+        for (int i = 0; i < 5; i++) data[i] = 0;
+        uint* d = (uint*)data;
+        d[0] = VirtualRefreshVersion;
+        d[2] = milliHz;
+        data[2] = milliHz == 0 ? 0 : 1_000_000_000_000ul / milliHz;
+        int st = set(id, d);
+        return st == 0 ? null : Describe(st);
     }
 
     /// <summary>Driver version as NVIDIA marketing number, e.g. 62112 for 621.12, plus branch string (e.g. "r620_xx").</summary>

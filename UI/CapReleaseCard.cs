@@ -17,8 +17,8 @@ internal static class CapReleaseCard
                     .Severity(r.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning).IsClosable(false)
                 : null,
             Ui.SettingCard("Release the cap when a game closes",
-                "The driver can keep the desktop at the VRR maximum refresh cap after a game. When that happens, the display mode is programmed again " +
-                "(the screen goes black for a moment). Runs in the background and starts with Windows. Only acts right after a game has closed, never while one is running.  " +
+                "The driver can keep the desktop at the VRR maximum refresh cap after a game. This asks the driver for the full rate again, " +
+                "without a black screen. Runs in the background and starts with Windows. Only acts right after a game has closed, never while one is running.  " +
                 "Takes effect immediately, no driver restart.",
                 HStack(12,
                     Button("Release now", c.ReleaseCapNow).IsEnabled(!c.Busy && c.Stored(Catalog.MaxRefreshCap) is > 0),

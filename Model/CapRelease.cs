@@ -45,29 +45,30 @@ internal interface ICapScreen
     /// <summary>The refresh rate the display really runs at, 0 = unknown.</summary>
     double MeasureHz();
 
-    /// <summary>Switches to another refresh rate, waits <paramref name="pauseMs"/> and switches back.</summary>
-    bool Reprogram(int pauseMs);
+    /// <summary>
+    /// Asks the driver for the full rate through its virtual refresh rate, then clears that again: no mode change, so the screen stays on.
+    /// Returns null when the driver accepted it, otherwise the reason. Whether it helped has to be measured.
+    /// </summary>
+    string? Release();
 }
 
 internal enum CapState { Idle, NoCap, FullscreenApp, Waiting, Ok, Held, Unknown, GaveUp }
 
 /// <summary>
 /// Releases the VRR maximum refresh cap from the desktop. The driver implements the cap (vrrMaxRRx1k) by padding vtotal, and can keep the
-/// padded timing after the game that used VRR has closed: Windows says 200 Hz, the display runs at the 120 Hz cap. Only a real mode change brings
-/// the normal timing back (setting the same mode again with CDS_RESET does not), so this goes through another refresh rate.
-/// It looks only after a game window has CLOSED, because from the refresh rate alone a running game at the cap looks the same, and a modeset
-/// would black it out. Game windows are: every full-screen window, and - with G-SYNC for windowed mode - the window that was in front when the
+/// padded timing after the game that used VRR has closed: Windows says 200 Hz, the display runs at the 120 Hz cap. Setting the driver's
+/// virtual refresh rate to the full rate and clearing it again brings the normal timing back without a mode change, so without a black screen.
+/// It looks only after a game window has CLOSED, because from the refresh rate alone a running game at the cap looks the same, and it
+/// must not lose its cap. Game windows are: every full-screen window, and - with G-SYNC for windowed mode - the window that was in front when the
 /// driver switched VRR on. While VRR is requested for a
 /// window in front it waits: the driver clears that flag when a game loses focus or closes, even while the display is held at the cap.
 /// </summary>
 internal sealed class CapRelease(ICapScreen screen, Action<string> log)
 {
-    /// <summary>How long to stay in the other refresh rate, per try: short first (the screen is black meanwhile), longer if that was not enough.</summary>
-    public static readonly IReadOnlyList<int> PausesMs = [250, 1000, 2000];
-    public static int MaxTries => PausesMs.Count;
+    public const int MaxTries = 3;
     /// <summary>Ticks (seconds) to ask the driver every time after another window came to the front, and how often after that.</summary>
     private const int VrrFastTicks = 10, VrrSlowTicks = 5;
-    private const double SettleSeconds = 2, RecheckSeconds = 2, RetrySeconds = 10, HdrSeconds = 10;
+    private const double SettleSeconds = 2, RecheckSeconds = 4, RetrySeconds = 10, HdrSeconds = 10;
 
     private readonly HashSet<nint> _fullscreen = [];
     private readonly HashSet<nint> _windowed = [];   // known game windows that do not cover the screen
@@ -80,8 +81,6 @@ internal sealed class CapRelease(ICapScreen screen, Action<string> log)
     private DateTime _hdrUntil = DateTime.MinValue;  // until then something may still turn HDR off after the game
     private (int Mode, bool Hdr)? _display;          // last seen since the game closed
     private bool _armed;                             // a game window has closed and the display has not been checked since
-    private int _firstPause;                         // index of the shortest pause that worked on this PC
-    private int _lastPause;
     private int _tries, _failedReads;
 
     public CapState State { get; private set; } = CapState.Idle;
@@ -137,7 +136,6 @@ internal sealed class CapRelease(ICapScreen screen, Action<string> log)
                 return;
             }
             if (IsHeld(cap, mode, hz)) continue;
-            if (_tries > 0) _firstPause = _lastPause;
             log($"OK: {hz:0} Hz (Windows {mode} Hz, cap {cap:0} Hz)");
             Finish(CapState.Ok);
             return;
@@ -153,9 +151,8 @@ internal sealed class CapRelease(ICapScreen screen, Action<string> log)
 
         _tries++;
         State = CapState.Held;
-        log($"Display is held at the {cap:0} Hz cap (Windows {screen.ModeHz()} Hz) - switching the refresh rate, try {_tries}");
-        _lastPause = Math.Min(_firstPause + _tries - 1, PausesMs.Count - 1);
-        if (!screen.Reprogram(PausesMs[_lastPause])) log("The mode change was refused");
+        log($"Display is held at the {cap:0} Hz cap (Windows {screen.ModeHz()} Hz) - releasing it, try {_tries}");
+        if (screen.Release() is { } error) log("Not released: " + error);
         _next = now.AddSeconds(RecheckSeconds);
     }
 
@@ -227,8 +224,4 @@ internal sealed class CapRelease(ICapScreen screen, Action<string> log)
         double v = s[(int)(s.Length * 0.35)];
         return v < 0.5 ? 0 : 1000.0 / v;
     }
-
-    /// <summary>A refresh rate to go through: 120 Hz when available, else the next lower one (0 = none).</summary>
-    public static uint OtherRate(uint current, IReadOnlyCollection<uint> rates) =>
-        current != 120 && rates.Contains(120u) ? 120 : rates.Where(r => r >= 50 && r < current).DefaultIfEmpty(0u).Max();
 }

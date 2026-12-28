@@ -46,7 +46,10 @@ below one NVIDIA display-adapter driver key, re-checks the key against the prese
 
 `vrrMaxRRx1k` is read when the driver starts and cannot be lifted at run time, but the driver can keep the padded timing on the desktop after a VRR game has closed.
 `Model/CapRelease.cs` (logic, unit-tested) + `Native/PrimaryScreen.cs` (full-screen detection, real refresh rate through `D3DKMTWaitForVerticalBlankEvent`) notice this and
-switch to another refresh rate and back, with a longer pause on every retry. (Setting the same mode again with `CDS_RESET` was tried and does not help.) `Services/CapReleaseWatcher.cs` runs it headless (`--release-cap-watcher`, HKCU `Run` key,
+set the virtual refresh rate (`NvAPI_DISP_SetVirtualRefreshRateData`) to the full rate for a second, then clear it: the display leaves the cap without a mode change and stays there
+(tested by a user on an RTX 5070). It must be cleared: while it is set, the display stays at that rate and games get no VRR; it also survives the process that set it, so the watcher clears a leftover when it starts.
+It is tried up to three times. (Tried and not used: `CDS_RESET` with the same mode does nothing; switching to another refresh rate and back works, but the screen goes black;
+turning Adaptive-Sync off and on with `NvAPI_DISP_SetAdaptiveSyncData` does that too and is not reliable.) `Services/CapReleaseWatcher.cs` runs it headless (`--release-cap-watcher`, HKCU `Run` key,
 standard user, log in `%LOCALAPPDATA%\NvidiaGsyncTweaks\cap-release.log`). Primary display only.
 It acts only right after a game window has closed: a running game at the cap looks the same as a stuck desktop. Game windows are full-screen windows and - for G-SYNC in windowed mode -
 the window in front when `NvAPI_Disp_GetVRRInfo` reports VRR switching on. While `bIsVRRRequested` is set for a window in front, nothing is released; the driver (tested by a user on an RTX 5070)

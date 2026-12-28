@@ -58,8 +58,10 @@ internal static class CapReleaseWatcher
         using var single = new Mutex(true, MutexName, out bool first);
         if (!first) return 0;
         using var stop = new EventWaitHandle(false, EventResetMode.ManualReset, StopName);
-        var release = new CapRelease(new PrimaryScreen(), Log);
+        var screen = new PrimaryScreen();
+        var release = new CapRelease(screen, Log);
         Log("Watcher started");
+        if (screen.ClearLeftover()) Log("Cleared a virtual refresh rate that was still set");
         do
         {
             try { release.Tick(DateTime.UtcNow); }
@@ -78,20 +80,17 @@ internal static class CapReleaseWatcher
         int mode = screen.ModeHz();
         if (before <= 0) return (false, "The real refresh rate of the primary display could not be measured.");
 
-        double after = before;
-        int tries = 0;
-        while (tries < CapRelease.MaxTries && CapRelease.IsHeld(cap, mode, after))
-        {
-            screen.Reprogram(CapRelease.PausesMs[tries++]);
-            after = screen.MeasureHz();
-        }
-        var flags = screen.Vrr();
-        string text = tries == 0
-            ? $"Nothing to release. Measured {before:0} Hz, Windows is set to {mode} Hz, cap {cap:0} Hz."
-            : $"Measured {before:0} Hz before and {after:0} Hz after switching the refresh rate (try {tries}). Windows is set to {mode} Hz.";
-        Log("VRR flags afterwards: " + flags);
+        if (!CapRelease.IsHeld(cap, mode, before))
+            return (true, $"Nothing to release. Measured {before:0} Hz, Windows is set to {mode} Hz, cap {cap:0} Hz.");
+
+        var error = screen.Release();
+        Thread.Sleep(1000);
+        double after = screen.MeasureHz();
+        bool ok = after > 0 && !CapRelease.IsHeld(cap, mode, after);
+        string text = $"Measured {before:0} Hz before and {(after > 0 ? $"{after:0} Hz" : "an unknown rate")} after. Windows is set to {mode} Hz." +
+                      (error is null ? "" : $" The driver reported: {error}.");
         Log("Release now: " + text);
-        return (!CapRelease.IsHeld(cap, mode, after), text);
+        return (ok, text);
     }
 
     private static void Log(string text)

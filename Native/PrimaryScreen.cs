@@ -112,15 +112,34 @@ internal sealed unsafe partial class PrimaryScreen : ICapScreen
 
     public int ModeHz() => DisplayModes.Current()?.Hz ?? 0;
 
-    public bool Reprogram(int pauseMs)
+    public string? Release()
     {
-        // The app ("Release now") and the background watcher must not overlap: the second one would take the temporary mode for the user's.
-        using var turn = new Mutex(false, @"Local\NvidiaGsyncTweaks.ModeChange");
-        try { if (!turn.WaitOne(15_000)) return false; }
+        int mode = ModeHz();
+        if (mode <= 0) return "the refresh rate of Windows is unknown";
+
+        // The app ("Release now") and the background watcher must not overlap: one would clear the rate while the other still needs it.
+        using var turn = new Mutex(false, @"Local\NvidiaGsyncTweaks.Release");
+        try { if (!turn.WaitOne(5000)) return "another release is running"; }
         catch (AbandonedMutexException) { /* the other process ended - it is our turn */ }
-        try { return DisplayModes.Reprogram(pauseMs); }
-        finally { turn.ReleaseMutex(); }
+        string? error = null, clearError = null;
+        try
+        {
+            error = NvApi.SetPrimaryVirtualRefresh((uint)mode * 1000);
+            if (error is null) Thread.Sleep(1000);
+        }
+        finally
+        {
+            // must not stay set: the driver would keep the display at this rate and games could not use VRR
+            for (int i = 0; i < 2; i++)
+                if ((clearError = NvApi.SetPrimaryVirtualRefresh(0)) is null) break;
+            turn.ReleaseMutex();
+        }
+        return error ?? (clearError is null ? null : "could not be cleared: " + clearError);
     }
+
+    /// <summary>Clears a rate that <see cref="Release"/> left behind because its process was ended in that second. True when there was one.</summary>
+    public bool ClearLeftover() =>
+        ModeHz() is > 0 and var mode && NvApi.GetPrimaryVirtualRefresh() == (uint)mode * 1000 && NvApi.SetPrimaryVirtualRefresh(0) is null;
 
     public double MeasureHz()
     {

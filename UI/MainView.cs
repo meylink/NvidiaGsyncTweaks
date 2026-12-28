@@ -97,7 +97,7 @@ internal sealed class MainView : Component
         {
             setReleaseResult(null);
             setBusy(true);
-            setBusyText("Measuring the refresh rate - the screen can go black for a moment");
+            setBusyText("Measuring the refresh rate");
             (bool Ok, string Message) result;
             try { result = await Task.Run(CapReleaseWatcher.ReleaseNow); }
             catch (Exception ex) { result = (false, ex.Message); }

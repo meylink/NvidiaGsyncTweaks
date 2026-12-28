@@ -29,11 +29,12 @@ public class CapReleaseTests
         public bool HdrOn() => Hdr;
         public int ModeHz() => Mode;
         public double MeasureHz() => Readings.TryDequeue(out var r) ? r : Hz;
-        public bool Reprogram(int pauseMs)
+        public string? Error;
+        public string? Release()
         {
-            Calls.Add(pauseMs);
-            if (Calls.Count >= WorksOnTry) Hz = Mode;
-            return true;
+            Calls.Add(Calls.Count + 1);
+            if (Error is null && Calls.Count >= WorksOnTry) Hz = Mode;
+            return Error;
         }
     }
 
@@ -58,8 +59,17 @@ public class CapReleaseTests
         OpenGame(); Run(100);
         Assert.Empty(_screen.Calls);
         CloseGame(); Run(300);
-        Assert.Equal(new[] { 250 }, _screen.Calls);
+        Assert.Single(_screen.Calls);
         Assert.Equal(CapState.Ok, _release.State);
+    }
+
+    [Fact]
+    public void DriverThatRefuses_IsAskedThreeTimes()
+    {
+        _screen.Error = "refused";
+        OpenGame(); Run(5); CloseGame(); Run(2000);
+        Assert.Equal(CapRelease.MaxTries, _screen.Calls.Count);
+        Assert.Equal(CapState.GaveUp, _release.State);
     }
 
     [Fact]
@@ -104,7 +114,7 @@ public class CapReleaseTests
     }
 
     [Fact]
-    public void AnotherVrrGameInFront_IsNotBlackedOut()
+    public void AnotherVrrGameInFront_IsLeftAlone()
     {
         Run(5);
         OpenWindowedGame(); Run(5);
@@ -117,7 +127,7 @@ public class CapReleaseTests
     }
 
     [Fact]
-    public void WindowedGameThatRecreatesItsWindow_IsNotBlackedOut()
+    public void WindowedGameThatRecreatesItsWindow_IsLeftAlone()
     {
         Run(5);
         OpenWindowedGame(); Run(5);
@@ -167,7 +177,7 @@ public class CapReleaseTests
     }
 
     [Fact]
-    public void HdrChangeAlreadyReleasedTheCap_NoSecondModeChange()
+    public void HdrChangeAlreadyReleasedTheCap_NothingToDo()
     {
         _screen.Hdr = true;
         OpenGame(); Run(5); CloseGame(); Run(2);
@@ -220,15 +230,6 @@ public class CapReleaseTests
     }
 
     [Fact]
-    public void RemembersWhichPauseWorked()
-    {
-        _screen.WorksOnTry = 2;
-        OpenGame(); Run(5); CloseGame(); Run(60);
-        OpenGame(); Run(5); CloseGame(); Run(60);
-        Assert.Equal(new[] { 250, 1000, 1000 }, _screen.Calls);
-    }
-
-    [Fact]
     public void LeavingFullScreen_IsNotAClosedGame()
     {
         OpenGame(); Run(5);
@@ -244,11 +245,11 @@ public class CapReleaseTests
     }
 
     [Fact]
-    public void WaitsLonger_WhenTheShortSwitchIsNotEnough()
+    public void TriesAgain_WhenItDidNotHelp()
     {
         _screen.WorksOnTry = 2;
         OpenGame(); Run(5); CloseGame(); Run(60);
-        Assert.Equal(new[] { 250, 1000 }, _screen.Calls);
+        Assert.Equal(2, _screen.Calls.Count);
         Assert.Equal(CapState.Ok, _release.State);
     }
 
@@ -289,14 +290,5 @@ public class CapReleaseTests
         var ms = Enumerable.Range(0, 80).Select(i => i % 5 == 0 ? 9.0 : i % 5 == 1 ? 1.0 : 5.0);
         Assert.InRange(CapRelease.HzFromIntervals(ms), 195, 205);
         Assert.Equal(0, CapRelease.HzFromIntervals([]));
-    }
-
-    [Fact]
-    public void OtherRate_Prefers120_ThenTheNextLower()
-    {
-        Assert.Equal(120u, CapRelease.OtherRate(200, [60, 120, 144, 200]));
-        Assert.Equal(144u, CapRelease.OtherRate(200, [60, 144, 200]));
-        Assert.Equal(60u, CapRelease.OtherRate(120, [60, 120, 200]));
-        Assert.Equal(0u, CapRelease.OtherRate(60, [60, 144]));
     }
 }

@@ -48,7 +48,7 @@ Every setting shows its driver default, a *Changed* / *Custom* badge and a *Rese
 
 * **Restarting the driver** makes all screens go black for a few seconds and can crash running games, video or GPU programs. Close them first.
 * **Undo:** use *Reset* on a setting, or restore a backup on the **Backups** page. The backups are plain `.reg` files in `%LOCALAPPDATA%\NvidiaGsyncTweaks\Backups`.
-* **Desktop stuck at the refresh cap?** With a *VRR maximum refresh cap* the driver can keep the desktop at the cap after a game. Turn on *Release the cap when a game closes* on the **VRR behaviour** page: a small background process (no administrator rights, starts with Windows) then programs the display mode again.
+* **Desktop stuck at the refresh cap?** With a *VRR maximum refresh cap* the driver can keep the desktop at the cap after a game. Turn on *Release the cap when a game closes* on the **VRR behaviour** page: a small background process (no administrator rights, starts with Windows) then asks the driver for the full rate again, without a black screen.
 * The switch point does not disappear, it moves to your VRR minimum. A game hovering right around 48 FPS can still flicker, and close to the minimum a late frame can cause a small hitch.
 * Some VRR flicker is inherent to OLED panels at high refresh rates. This tool removes the part caused by the 1x / 2x switching.
 * The settings are undocumented. NVIDIA can change or remove them in any driver update. A clean driver installation may reset them, a normal update keeps them.
